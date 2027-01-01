@@ -1121,6 +1121,30 @@ def test_add_constraint_with_optional(
         assert added_package.get("markers") == 'extra == "my-extra"'
 
 
+def test_add_with_dynamic_project_dependencies_and_optional_dependencies(
+    app: PoetryTestApplication, tester: CommandTester
+) -> None:
+    pyproject = app.poetry.file.read()
+    pyproject["project"].pop("dependencies", None)
+    pyproject["project"]["dynamic"] = ["dependencies"]
+    pyproject["project"]["optional-dependencies"] = {"my-extra": ["pendulum (<2)"]}
+    pyproject["tool"]["poetry"]["dependencies"]["tomlkit"] = "<1"
+    app.poetry.file.write(pyproject)
+    app.reset_poetry()
+
+    tester.execute("cachy=0.2.0")
+
+    assert tester.io.fetch_output().endswith("Writing lock file\n")
+    pyproject2 = app.poetry.file.read()
+    assert "dependencies" not in pyproject2["project"]
+    assert pyproject2["project"]["dynamic"] == ["dependencies"]
+    assert pyproject2["tool"]["poetry"]["dependencies"]["tomlkit"] == "<1"
+    assert pyproject2["tool"]["poetry"]["dependencies"]["cachy"] == "0.2.0"
+
+    locked_names = {pkg["name"] for pkg in app.poetry.locker.lock_data["package"]}
+    assert {"cachy", "tomlkit"}.issubset(locked_names)
+
+
 def test_add_constraint_with_optional_not_main_group(
     app: PoetryTestApplication, tester: CommandTester
 ) -> None:

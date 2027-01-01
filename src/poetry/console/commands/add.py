@@ -12,6 +12,7 @@ from cleo.helpers import option
 from packaging.utils import canonicalize_name
 from poetry.core.packages.dependency import Dependency
 from poetry.core.packages.dependency_group import MAIN_GROUP
+from poetry.core.packages.dependency_group import DependencyGroup
 
 from poetry.console.commands.init import InitCommand
 from poetry.console.commands.installer_command import InstallerCommand
@@ -161,9 +162,10 @@ The add command adds required packages to your <comment>pyproject.toml</> and in
 
         # Run-Time Deps incl. extras
         if group == MAIN_GROUP:
-            if (
-                "dependencies" in project_content
-                or "optional-dependencies" in project_content
+            dynamic_fields = project_content.get("dynamic", [])
+            if "dependencies" in project_content or (
+                "optional-dependencies" in project_content
+                and (optional or "dependencies" not in dynamic_fields)
             ):
                 use_project_section = True
                 if optional:
@@ -310,7 +312,14 @@ The add command adds required packages to your <comment>pyproject.toml</> and in
                 groups=[group],
                 root_dir=self.poetry.file.path.parent,
             )
-            self.poetry.package.add_dependency(dependency)
+            if use_project_section or use_groups_section:
+                self.poetry.package.add_dependency(dependency)
+            else:
+                if not self.poetry.package.has_dependency_group(group):
+                    self.poetry.package.add_dependency_group(DependencyGroup(group))
+                self.poetry.package.dependency_group(group).add_poetry_dependency(
+                    dependency
+                )
 
             if use_project_section or use_groups_section:
                 pep_section = (
