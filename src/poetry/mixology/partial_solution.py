@@ -202,6 +202,10 @@ class PartialSolution:
         return self.relation(term) == SetRelation.SUBSET
 
     def relation(self, term: Term) -> str:
+        decided = self._decisions.get(term.dependency.complete_name)
+        if decided is not None and not decided.source_satisfies(term.dependency):
+            return SetRelation.DISJOINT if term.is_positive() else SetRelation.SUBSET
+
         positive = self._positive.get(term.dependency.complete_name)
         if positive is not None:
             return positive.relation(term)

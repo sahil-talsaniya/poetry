@@ -106,6 +106,10 @@ class Term:
                 # foo ^1.5.0 is disjoint with not foo ^1.0.0
                 if (
                     other_constraint.allows_all(self.constraint)
+                    and (
+                        self.dependency.is_direct_origin()
+                        or not other.dependency.is_direct_origin()
+                    )
                     # if transitive markers are not equal we have to handle it
                     # as overlapping so that markers are merged later
                     and self.dependency.transitive_marker

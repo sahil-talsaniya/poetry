@@ -5918,6 +5918,82 @@ def test_solver_uses_locked_revision_after_rejecting_branch_tip(
     assert {p.name: p.version.text for p in solved} == {"other": "1.0", "demo": "3.0"}
 
 
+@pytest.mark.parametrize("num_pypi_versions", [1, 2])
+def test_solver_locked_transitive_direct_origin_not_replaced_by_index(
+    package: ProjectPackage,
+    repo: Repository,
+    pool: RepositoryPool,
+    io: NullIO,
+    num_pypi_versions: int,
+) -> None:
+    """
+    A locked transitive direct-origin dependency must not be silently replaced
+    by an incompatible index version when another requirement conflicts with it.
+    """
+    # The version of demo in the git repository is 0.1.2.
+    other = get_package("other", "2.0")
+    other.add_dependency(
+        Factory.create_dependency("demo", {"git": "https://github.com/demo/demo.git"})
+    )
+    repo.add_package(other)
+    repo.add_package(get_package("demo", "3.0"))
+    if num_pypi_versions == 2:
+        repo.add_package(get_package("demo", "3.1"))
+
+    demo_locked = Package(
+        "demo",
+        "0.1.2",
+        source_type="git",
+        source_url="https://github.com/demo/demo.git",
+        source_reference=DEFAULT_SOURCE_REF,
+        source_resolved_reference=MOCK_DEFAULT_GIT_REVISION,
+    )
+
+    package.add_dependency(get_dependency("other"))
+    package.add_dependency(get_dependency("demo", ">=3"))
+
+    solver = Solver(package, pool, [], [other.clone(), demo_locked], io)
+    with pytest.raises(SolverProblemError):
+        solver.solve()
+
+
+def test_solver_locked_transitive_direct_origin_avoids_fetch_when_compatible(
+    package: ProjectPackage,
+    repo: Repository,
+    pool: RepositoryPool,
+    io: NullIO,
+    mocker: MockerFixture,
+) -> None:
+    other = get_package("other", "2.0")
+    other.add_dependency(
+        Factory.create_dependency("demo", {"git": "https://github.com/demo/demo.git"})
+    )
+    repo.add_package(other)
+    repo.add_package(get_package("demo", "3.0"))
+
+    demo_locked = Package(
+        "demo",
+        "0.1.2",
+        source_type="git",
+        source_url="https://github.com/demo/demo.git",
+        source_reference=DEFAULT_SOURCE_REF,
+        source_resolved_reference=MOCK_DEFAULT_GIT_REVISION,
+    )
+
+    package.add_dependency(get_dependency("other"))
+    package.add_dependency(get_dependency("demo", ">=0.1.0"))
+
+    solver = Solver(package, pool, [], [other.clone(), demo_locked], io)
+    spy = mocker.spy(solver._provider, "_search_for_vcs")
+
+    solved = solver.solve().get_solved_packages()
+    assert {(p.name, p.version.text, p.source_type) for p in solved} == {
+        ("other", "2.0", None),
+        ("demo", "0.1.2", "git"),
+    }
+    spy.assert_not_called()
+
+
 def test_solver_direct_origin_dependency_with_extras_requested_by_other_package(
     solver: Solver,
     repo: Repository,

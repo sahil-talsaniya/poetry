@@ -24,12 +24,14 @@ class Assignment(Term):
         decision_level: int,
         index: int,
         cause: Incompatibility | None = None,
+        package: Package | None = None,
     ) -> None:
         super().__init__(dependency, is_positive)
 
         self._decision_level = decision_level
         self._index = index
         self._cause = cause
+        self._package = package
 
     @property
     def decision_level(self) -> int:
@@ -45,7 +47,14 @@ class Assignment(Term):
 
     @classmethod
     def decision(cls, package: Package, decision_level: int, index: int) -> Assignment:
-        return cls(package.to_dependency(), True, decision_level, index)
+        return cls(
+            package.to_dependency(), True, decision_level, index, package=package
+        )
+
+    def is_compatible_with(self, other: Dependency) -> bool:
+        if self._package is not None and not self._package.source_satisfies(other):
+            return False
+        return super().is_compatible_with(other)
 
     @classmethod
     def derivation(
